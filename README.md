@@ -23,7 +23,10 @@ gets its own folder, starting with `tests/demo-1/` for the second run.
 
 ## Your own data
 
-Start the GUI from a desktop terminal. On Linux and macOS the GUI uses Tk (`wish`).
+Start the GUI from a graphical desktop terminal. BridgePRS-2 uses GTK 3 on
+Linux, AppKit on macOS and Win32 on Windows. Linux loads the GTK 3 runtime
+(`libgtk-3.so.0`) when you run `gui`. On Ubuntu 24.04 the package is
+`libgtk-3-0t64`.
 
 1. Choose a workflow and a run folder. For a full analysis, enter the target
    first, then add one to three bases for the same trait.
@@ -155,7 +158,11 @@ run `./bridgePRS-2 pipeline go --help` or `./bridgePRS-2 tools --help`.
 Use GNU Make, a C compiler and a C++17 compiler. Run the build from the
 folder containing this README. The Makefile uses the libraries in `src/third_party/`.
 
-**Linux and macOS** (GCC or Clang)
+**Linux and macOS**
+
+Use GCC or Clang on Linux. On macOS, use the Xcode Command Line Tools.
+The Makefile compiles the macOS window with Apple Clang in Objective-C++
+mode and links AppKit.
 
 ```sh
 make -C src -j2

@@ -2,8 +2,10 @@
 #include "gui_data.hpp"
 #ifdef _WIN32
 #include "gui_windows.hpp"
+#elif defined(__APPLE__)
+#include "gui_macos.hpp"
 #else
-#include "gui_tk.hpp"
+#include "gui_gtk.hpp"
 #endif
 
 int pipeline_main(int, char**);
@@ -326,8 +328,10 @@ int gui_main(int argc,char** argv) {
                  <<"CS uses summary statistics. Cross-population correlations require a base GWAS.\n"
 #ifdef _WIN32
                  <<"Open from PowerShell in a Windows desktop session.\n";
+#elif defined(__APPLE__)
+                 <<"Open from a macOS desktop terminal. The GUI uses AppKit.\n";
 #else
-                 <<"Open from a desktop terminal with Tk (wish) available.\n";
+                 <<"Open from a Linux desktop terminal. The GUI uses GTK 3.\n";
 #endif
         return argc==3 && (std::string(argv[2])=="--help"||std::string(argv[2])=="-h")?0:2;
     }

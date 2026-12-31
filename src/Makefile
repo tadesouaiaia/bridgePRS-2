@@ -16,6 +16,11 @@ LDLIBS += -pthread
 TARGET_TRIPLE := $(shell $(CXX) -dumpmachine)
 ifneq (,$(or $(findstring mingw,$(TARGET_TRIPLE)),$(findstring windows,$(TARGET_TRIPLE))))
   LDLIBS += -lole32 -luuid -lshell32 -lgdi32 -luser32
+else ifneq (,$(findstring darwin,$(TARGET_TRIPLE)))
+  LDLIBS += -framework AppKit
+  $(BUILD)/gui.o: CXXFLAGS += -x objective-c++ -fobjc-arc
+else
+  LDLIBS += -ldl
 endif
 ifeq ($(BACKEND),lapack)
   CPPFLAGS += -DBRIDGE_SYSTEM_LAPACK

@@ -1,6 +1,6 @@
 #pragma once
 
-// Shared by both native dialogs. Building a plan is read-only until the user
+// Shared by the native dialogs. Building a plan is read-only until the user
 // confirms the exact command. No shell runs any user-provided text.
 #include <algorithm>
 #include <array>
