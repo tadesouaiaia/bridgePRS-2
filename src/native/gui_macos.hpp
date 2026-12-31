@@ -213,7 +213,8 @@ struct MacForm: Form {
             control=c;
         }else{
             auto c=[[NSTextField alloc] initWithFrame:frame];
-            c.editable=f.kind!=Locked;c.enabled=f.kind!=Locked;
+            c.editable=f.kind!=Locked;c.enabled=f.kind!=Locked||page.result;
+            if(page.result)c.selectable=YES;
             c.usesSingleLineMode=YES;c.delegate=actions;
             if(inspect(f.kind)){c.target=actions;c.action=@selector(choose:);}
             control=c;
@@ -236,6 +237,7 @@ struct MacForm: Form {
             [timer invalidate];
             header.stringValue=nsText(progress.title());
             nextButton.title=@"Close";
+            if(!progress.status)[NSApp stopModalWithCode:Next+1];
         }
     }
     Action run() {
@@ -256,6 +258,18 @@ struct MacForm: Form {
                 }
                 --i;y+=53;
             }else row(i);
+        }
+        if(page.result&&!page.result->pdf.empty()) {
+            NSString* file=nsText(page.result->pdf);
+            auto image=[[NSImage alloc] initWithContentsOfFile:file];
+            if(image) {
+                auto h=std::min<CGFloat>(720,std::max<CGFloat>(240,[NSScreen mainScreen].visibleFrame.size.height-y-270));
+                auto view=[[NSImageView alloc] initWithFrame:NSMakeRect(0,y,width,h)];
+                view.image=image;
+                view.imageScaling=NSImageScaleProportionallyUpOrDown;
+                [content addSubview:view];
+                y+=h;
+            }else [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:file isDirectory:NO]];
         }
         const CGFloat height=std::min<CGFloat>([NSScreen mainScreen].visibleFrame.size.height-90,y+110+bannerHeight);
         [content setFrameSize:NSMakeSize(width,y+6)];

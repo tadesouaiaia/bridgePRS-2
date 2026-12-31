@@ -33,6 +33,20 @@ struct Api {
     GUI_API(W,gtk_drawing_area_new,void);
     GUI_API(void,cairo_set_source_rgb,W,double,double,double);
     GUI_API(void,cairo_paint,W);
+    GUI_API(void,cairo_save,W);
+    GUI_API(void,cairo_restore,W);
+    GUI_API(void,cairo_translate,W,double,double);
+    GUI_API(void,cairo_scale,W,double,double);
+    GUI_API(void,cairo_rectangle,W,double,double,double,double);
+    GUI_API(void,cairo_fill,W);
+    GUI_API(int,gtk_widget_get_allocated_width,W);
+    GUI_API(int,gtk_widget_get_allocated_height,W);
+    GUI_API(void,gtk_label_set_line_wrap_mode,W,int);
+    GUI_API(void,gtk_label_set_selectable,W,int);
+    GUI_API(char*,g_filename_to_uri,Text,Text,W*);
+    GUI_API(char*,g_markup_escape_text,Text,long);
+    GUI_API(int,g_app_info_launch_default_for_uri,Text,W,W*);
+    GUI_API(void,g_object_unref,W);
     GUI_API(void,cairo_set_line_width,W,double);
     GUI_API(void,cairo_move_to,W,double,double);
     GUI_API(void,cairo_line_to,W,double,double);
@@ -133,6 +147,50 @@ inline int paintBanner(W,W cr,void* ptr) noexcept {
     return 1;
 }
 
+// Poppler is optional. Without its GTK-compatible library, the desktop
+// viewer opens the very same saved PDF. Fitting and PDF generation are native.
+struct PdfPreview {
+    W document=nullptr,first=nullptr;
+    void (*render)(W,W)=nullptr;
+    double width=0,height=0;
+    bool load(Text uri){
+        static auto lib=dlopen("libpoppler-glib.so.8",RTLD_NOW|RTLD_LOCAL);
+        if(!lib)return false;
+        auto open=reinterpret_cast<W(*)(Text,Text,W*)>(dlsym(lib,"poppler_document_new_from_file"));
+        auto page=reinterpret_cast<W(*)(W,int)>(dlsym(lib,"poppler_document_get_page"));
+        auto size=reinterpret_cast<void(*)(W,double*,double*)>(dlsym(lib,"poppler_page_get_size"));
+        render=reinterpret_cast<void(*)(W,W)>(dlsym(lib,"poppler_page_render"));
+        if(!open||!page||!size||!render)return false;
+        document=open(uri,nullptr,nullptr);
+        if(!document)return false;
+        first=page(document,0);
+        if(!first)return false;
+        size(first,&width,&height);
+        return width>0&&height>0;
+    }
+    ~PdfPreview(){
+        if(first)api().g_object_unref(first);
+        if(document)api().g_object_unref(document);
+    }
+    void paint(W cr,int w,int h)const {
+        if(w<1||h<1)return;
+        auto& g=api();
+        g.cairo_save(cr);
+        const double k=std::min(w/width,h/height);
+        g.cairo_translate(cr,(w-width*k)/2,(h-height*k)/2);
+        g.cairo_scale(cr,k,k);
+        g.cairo_set_source_rgb(cr,1,1,1);
+        g.cairo_rectangle(cr,0,0,width,height);
+        g.cairo_fill(cr);
+        render(first,cr);
+        g.cairo_restore(cr);
+    }
+    static int draw(W area,W cr,void* ptr) noexcept {
+        auto& g=api();
+        static_cast<PdfPreview*>(ptr)->paint(cr,g.gtk_widget_get_allocated_width(area),g.gtk_widget_get_allocated_height(area));
+        return 1;
+    }
+};
 struct DialogForm:Form {
     Api& g;
     W dialog=nullptr,ldStatus=nullptr;
@@ -141,6 +199,7 @@ struct DialogForm:Form {
     std::deque<Event> events;
     W titleLabel=nullptr,nextButton=nullptr;
     unsigned timer=0;
+    PdfPreview pdf;
     bool busy=true;
     string failure;
     explicit DialogForm(Page& p):Form(p),g(api()),controls(values.size()),labels(values.size()){
@@ -351,6 +410,7 @@ struct DialogForm:Form {
             const auto text=string("<span size='x-large' weight='bold'>")+progress.title()+"</span>";
             g.gtk_label_set_markup(form.titleLabel,text.c_str());
             g.gtk_button_set_label(form.nextButton,"Close");
+            if(!progress.status)g.gtk_dialog_response(form.dialog,Next+1);
         } catch(const std::exception& ex) {
             form.failure=ex.what();
             g.gtk_dialog_response(form.dialog,Cancel+1);
@@ -358,24 +418,40 @@ struct DialogForm:Form {
         form.timer=0;
         return 0;
     }
-    Action run(){
-        dialog=g.gtk_dialog_new();
-        g.gtk_window_set_title(dialog,"BridgePRS-2");
-        g.gtk_window_set_position(dialog,1);
-        bool data=page.fields.front().name=="Name";
-        g.gtk_window_set_default_size(dialog,920,data?840:((page.commandPreview||page.progress)?660:455));
-        auto content=g.gtk_dialog_get_content_area(dialog);
-        auto banner=g.gtk_drawing_area_new();
-        g.gtk_widget_set_size_request(banner,-1,bannerHeight);
-        g.g_signal_connect_data(banner,"draw",reinterpret_cast<Callback>(&paintBanner),&g,nullptr,0);
-        g.gtk_box_pack_start(content,banner,0,0,0);
-        W body=g.gtk_box_new(1,0);
-        g.gtk_container_set_border_width(body,18);
-        g.gtk_box_pack_start(content,body,1,1,0);
-        titleLabel=heading(page.title,true);
-        g.gtk_box_pack_start(body,titleLabel,0,0,4);
-        if(!page.error.empty())g.gtk_box_pack_start(body,label("Check inputs — "+page.error,true),0,0,5);
-        if(!page.tip.empty())g.gtk_box_pack_start(body,label(page.tip,true),0,0,5);
+    string fileLink(W body,const Field& f) {
+        auto path=g.g_filename_to_uri(f.value.c_str(),nullptr,nullptr);
+        string uri=path?path:"";
+        g.g_free(path);
+        auto link=label(f.name+": "+f.value,true);
+        g.gtk_label_set_selectable(link,1);
+        g.gtk_label_set_line_wrap_mode(link,2);
+        if(!uri.empty()){
+            auto url=g.g_markup_escape_text(uri.c_str(),-1);
+            auto name=g.g_markup_escape_text(f.value.c_str(),-1);
+            string markup="<b>"+f.name+":</b> <a href=\""+url+"\">"+name+"</a>";
+            g.g_free(url);g.g_free(name);
+            g.gtk_label_set_markup(link,markup.c_str());
+        }
+        g.gtk_box_pack_start(body,link,0,0,3);
+        return uri;
+    }
+    void completed(W body) {
+        fileLink(body,page.fields.front());
+        if(page.result->pdf.empty())return;
+        const string uri=fileLink(body,page.fields.back());
+        if(uri.empty())return;
+        if(!pdf.load(uri.c_str())){
+            if(!g.g_app_info_launch_default_for_uri(uri.c_str(),nullptr,nullptr))
+                g.gtk_box_pack_start(body,label("Open the PDF from the results folder to view the report."),0,0,8);
+            return;
+        }
+        auto area=g.gtk_drawing_area_new();
+        g.gtk_widget_set_size_request(area,180,180);
+        g.g_signal_connect_data(area,"draw",reinterpret_cast<Callback>(&PdfPreview::draw),&pdf,nullptr,0);
+        g.gtk_box_pack_start(body,area,1,1,8);
+        g.gtk_window_set_default_size(dialog,920,880);
+    }
+    void fields(W body) {
         auto grid=g.gtk_grid_new();
         g.gtk_grid_set_row_spacing(grid,6);
         g.gtk_grid_set_column_spacing(grid,16);
@@ -400,6 +476,26 @@ struct DialogForm:Form {
                 row+=f.kind==Workflows?int(f.options.size()):1;
             }
         }
+    }
+    Action run(){
+        dialog=g.gtk_dialog_new();
+        g.gtk_window_set_title(dialog,"BridgePRS-2");
+        g.gtk_window_set_position(dialog,1);
+        bool data=page.fields.front().name=="Name";
+        g.gtk_window_set_default_size(dialog,920,data?840:((page.commandPreview||page.progress)?660:455));
+        auto content=g.gtk_dialog_get_content_area(dialog);
+        auto banner=g.gtk_drawing_area_new();
+        g.gtk_widget_set_size_request(banner,-1,bannerHeight);
+        g.g_signal_connect_data(banner,"draw",reinterpret_cast<Callback>(&paintBanner),&g,nullptr,0);
+        g.gtk_box_pack_start(content,banner,0,0,0);
+        W body=g.gtk_box_new(1,0);
+        g.gtk_container_set_border_width(body,18);
+        g.gtk_box_pack_start(content,body,1,1,0);
+        titleLabel=heading(page.title,true);
+        g.gtk_box_pack_start(body,titleLabel,0,0,4);
+        if(!page.error.empty())g.gtk_box_pack_start(body,label("Check inputs — "+page.error,true),0,0,5);
+        if(!page.tip.empty())g.gtk_box_pack_start(body,label(page.tip,true),0,0,5);
+        if(page.result)completed(body);else fields(body);
         footer(body);
         if(page.progress)timer=g.g_timeout_add(100,&updateProgress,this);
         g.gtk_widget_show_all(dialog);

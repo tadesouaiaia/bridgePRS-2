@@ -41,8 +41,11 @@ Linux, AppKit on macOS and Win32 on Windows. Linux loads the GTK 3 runtime
    Select **Save Config Files and Exit** to save the command for later or
    **Run** to follow the analysis in the window and the terminal.
 
-The first run defaults to `output-1/`. It contains the study configs and
-`command.txt`. The analysis writes its results to `output-1/results/`.
+When the analysis finishes, the **Completed** window shows the results folder
+and the PDF report. The first run saves the report in
+`output-1/results/plots/BridgePRS_plots.pdf` and the configs and `command.txt`
+in `output-1/`. On Windows and on Linux desktops without an embedded PDF
+viewer, the report opens in the default PDF application.
 
 ## Command line
 

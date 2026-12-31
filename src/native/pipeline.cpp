@@ -10,6 +10,7 @@
 #include "logistic_ve.hpp"
 #include "platform.hpp"
 #include "plot_command.hpp"
+#include "gui_result.hpp"
 #include <chrono>
 #include <ctime>
 #include <memory>
@@ -593,10 +594,26 @@ void standardTarget(const vector<Pop>&ps,const SS&models){
 #include "joint_inputs.hpp"
 #include "procedure_log.hpp"
 
-void finishAnalysis(const string& repeat, const string& scores, size_t scoreCount=1, bool partial=false){
- if(!partial)ui.field("Make plots",plotting::command(root));
+void finishAnalysis(const string& repeat, gui::Result* desktop, const string& scores, size_t scoreCount=1, bool partial=false){
+ if(!partial&&!desktop)ui.field("Make plots",plotting::command(root));
  string after;
- if(!repeat.empty()){
+ if(desktop&&!partial){
+  desktop->folder=fs::absolute(root).string();
+  report.flush();
+  ui.startLine(ui.label("Report")+"Making the one-page summary");
+  try {
+   desktop->pdf=plotting::write(root,{},false,0,true).string();
+   ui.complete();
+   after="Results folder: "+desktop->folder+"\n  Summary plot: "+desktop->pdf;
+  } catch(const exception& e) {
+   // A plotting error must leave a completed analysis available to tools plot.
+   ui.finish(false);
+   desktop->warning=string("Could not create the PDF. ")+e.what();
+   ui.field("Warning",desktop->warning);
+   ui.field("Retry report",plotting::command(root));
+   after="Results folder: "+desktop->folder;
+  }
+ }else if(!repeat.empty()){
   check(fs::is_regular_file(scores),"Missing validation scores in "+root);
   report.flush();
   ui.startLine(ui.label("Report")+"Making the one-page summary");
@@ -610,7 +627,7 @@ void finishAnalysis(const string& repeat, const string& scores, size_t scoreCoun
  ui.done(after);
 }
 }
-static int pipeline(int n,char**v,const string& repeat)try{
+static int pipeline(int n,char**v,const string& repeat,gui::Result* desktop=nullptr)try{
  if(n&&string(v[0])!="evaluate")host::environment("BRIDGE_AUTOSOME_MASK",nullptr);
  check(n>0,"Expected pipeline command");
  string op=v[0],seed=getenv("BRIDGE_CPP_SEED")?getenv("BRIDGE_CPP_SEED"):"20261218",targetConfig,step="all";
@@ -990,7 +1007,7 @@ static int pipeline(int n,char**v,const string& repeat)try{
    if(repeat.empty())ui.field("Scores",scores);
    if(binary=="1")binaryReport(scores);
   }else report<<"VALIDATION_ROLE=Absent"<<endl;
-  finishAnalysis(repeat,root+"/validation/scores.dat");
+  finishAnalysis(repeat,desktop,root+"/validation/scores.dat");
   return 0;
  }
  if(!base)report<<"TARGET="<<Pop(files.front(),true).pop<<endl;
@@ -1001,7 +1018,7 @@ static int pipeline(int n,char**v,const string& repeat)try{
  if(choices.size()>1){
   check(!partial,"Use one method per partial step");
   comparison(op,choices,n,v,files,saved);
-  finishAnalysis(repeat,root+"/paired_scores.tsv",choices.size());
+  finishAnalysis(repeat,desktop,root+"/paired_scores.tsv",choices.size());
   return 0;
  }
  auto choice=choices.at(0);models=choice.models;
@@ -1175,7 +1192,7 @@ static int pipeline(int n,char**v,const string& repeat)try{
   else ui.field("Results folder",root);
  }
  if(step=="clump")ofstream(root+"/logs/stage")<<op<<" "<<files[0]<<" "<<targetConfig<<" "<<pheno<<" "<<binary<<" "<<bs[0]<<" "<<ts[0]<<"\n";
- finishAnalysis(repeat,scores,1,partial);
+ finishAnalysis(repeat,desktop,scores,1,partial);
  return 0;
 }catch(exception&e){
  if(report.is_open())report<<"STATUS=FAILED\nERROR="<<e.what()<<endl;
@@ -1189,6 +1206,10 @@ static int pipeline(int n,char**v,const string& repeat)try{
 
 int pipeline_main(int n,char**v){
  return pipeline(n,v,{});
+}
+
+int guiPipeline(int n,char**v,gui::Result& result){
+ return pipeline(n,v,{},&result);
 }
 
 int tutorialTarget(vector<string>& command,const string& repeat){

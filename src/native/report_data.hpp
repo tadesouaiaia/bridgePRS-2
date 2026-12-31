@@ -314,14 +314,14 @@ inline void associations(Report& r,Study& s,const fs::path& dir,const Effects& w
     s.r=fixed(match.r());
     if(isfinite(common.r()))r.similarity=fixed(common.r());
 }
-inline Report load(const fs::path& root,bool comparisonOnly,bool finishingTutorial){
+inline Report load(const fs::path& root,bool comparisonOnly,bool finishingRun){
     check(fs::is_directory(root),"Expected a BridgePRS result folder");
     Report r;
     Effects weights,ref;
     auto comp=root/"comparison.tsv";
     fs::path log=root/"logs/run.log";
-    // The live tutorial renders before the pipeline commits its final status.
-    if(!finishingTutorial&&fs::is_regular_file(log)){
+    // The GUI and tutorial render before the pipeline commits its final status.
+    if(!finishingRun&&fs::is_regular_file(log)){
         auto list=bridge::lines(log.string());
         // Older releases wrote the final timestamp after the status.
         if(!list.empty()&&starts(list.back(),"END_UNIX="))list.pop_back();

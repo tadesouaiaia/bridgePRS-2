@@ -8,7 +8,6 @@
 #include "gui_gtk.hpp"
 #endif
 
-int pipeline_main(int, char**);
 namespace gui {
 static bool hasPhenotypeFiles(const Study& s) {
     return s.usesGenotypes() && !s.bed.empty() &&
@@ -342,14 +341,22 @@ int gui_main(int argc,char** argv) {
         std::vector<char*> cmd;
         for(size_t j=1;j<args.size();++j)cmd.push_back(args[j].data());
         cmd.push_back(nullptr);
-        gui::RunOutput output([&]{return pipeline_main(int(cmd.size())-1,cmd.data());});
+        gui::Result result;
+        gui::RunOutput output([&]{return guiPipeline(int(cmd.size())-1,cmd.data(),result);});
         std::string log;
         gui::Page running{output.title(),"",{{"Output",log,gui::Preview}},"Hide"};
         running.back=false;
         running.progress=&output;
         window.show(running);
-        // Closing the progress view leaves the terminal run in control.
-        return output.wait();
+        const int status=output.wait();
+        if(!status){
+            gui::Page completed{"Completed",result.warning,{{"Results folder",result.folder,gui::Locked}},"Close"};
+            if(!result.pdf.empty())completed.fields.push_back({"PDF report",result.pdf,gui::Locked});
+            completed.back=false;
+            completed.result=&result;
+            window.show(completed);
+        }
+        return status;
     } catch(const std::exception& e) {
         std::cerr<<"BridgePRS-2 GUI: "<<e.what()<<"\n";return 1;
     }

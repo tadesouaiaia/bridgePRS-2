@@ -3,6 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shobjidl.h>
+#include <shellapi.h>
 #include <commctrl.h>
 
 namespace gui {
@@ -52,6 +53,7 @@ struct Window {
             KillTimer(root,1);
             SetWindowTextA(titleLabel,progress.title());
             SetDlgItemTextA(root,IDOK,"Close");
+            if(!progress.status)result=Next;
         }
     }
     static LRESULT CALLBACK route(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
@@ -297,7 +299,7 @@ struct Window {
                 } else {
                     bool gwas=f.kind==GwasFile;
                     bool picker=gwas||f.kind==ConfigPath||f.kind==BedFile||f.kind==File||f.kind==Folder;
-                    c=add("EDIT",f.value,WS_BORDER|ES_AUTOHSCROLL|(f.kind==Locked?WS_DISABLED:WS_TABSTOP),200,y,picker?386:488,26);
+                    c=add("EDIT",f.value,WS_BORDER|ES_AUTOHSCROLL|(f.kind==Locked?(p.result?ES_READONLY|WS_TABSTOP:WS_DISABLED):WS_TABSTOP),200,y,picker?386:488,26);
                     if(picker)add("BUTTON","Browse...",WS_TABSTOP,593,y,95,27,browseId+int(controls.size()));
                     if(gwas||f.kind==BedFile||f.kind==ConfigPath) {
                         SendMessageA(c,EM_SETSEL,f.value.size(),f.value.size());
@@ -310,7 +312,7 @@ struct Window {
             controls.push_back(c);y+=data?27:32;
         }
         // Make room for conditional binary-outcome fields without covering the footer.
-        int footer=std::max(602+bannerHeight,y+10);
+        int footer=p.result?y+18:std::max(602+bannerHeight,y+10);
         RECT window{},client{};
         GetWindowRect(root,&window);
         GetClientRect(root,&client);
@@ -327,6 +329,12 @@ struct Window {
         RedrawWindow(root,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_ERASE|RDW_UPDATENOW);
         if(!p.error.empty())MessageBoxA(root,p.error.c_str(),"Check inputs",MB_ICONWARNING);
         SetFocus(controls.front());
+        if(p.result&&!p.result->pdf.empty()) {
+            // Use the registered Windows PDF application. Do not execute a shell command.
+            const auto file=fs::path(p.result->pdf).wstring();
+            if(reinterpret_cast<INT_PTR>(ShellExecuteW(root,L"open",file.c_str(),nullptr,nullptr,SW_SHOWNORMAL))<=32)
+                MessageBoxA(root,"The PDF was saved. Open it with your preferred PDF reader.","BridgePRS-2",MB_ICONINFORMATION);
+        }
         if(p.progress)require(SetTimer(root,1,100,nullptr)!=0,"Cannot start the progress display.");
         MSG msg{};
         while(result==-1) {
