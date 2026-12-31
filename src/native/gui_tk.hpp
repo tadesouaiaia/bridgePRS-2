@@ -108,9 +108,36 @@ proc sendPage {action} {
   }
   flush stdout
 }
-proc syncLabel {ld args} {
-  global value
-  set value($ld) $value(0)
+proc matchLD {args} {
+  global value ldNames
+  set name [string trim $value(0)]
+  set matches [lsearch -all -inline -exact -nocase $ldNames $name]
+  set value(2) ""
+  if {$name in $ldNames} {
+    set value(2) $name
+  } elseif {[llength $matches]==1} {
+    set value(2) [lindex $matches 0]
+  }
+}
+proc requestLD {args} {
+  global value busy ldNames
+  if {$busy} return
+  set ldNames {}
+  set value(2) ""
+  .body.w2 configure -values {} -state disabled
+  .body.ldStatus configure -text "Checking folder..."
+  binary scan [encoding convertto utf-8 $value(1)] H* encoded
+  puts stdout ldquery
+  puts stdout $encoded
+  flush stdout
+}
+proc showLD {folder status choices} {
+  global value busy ldNames
+  if {$busy || [decode $folder] ne $value(1)} return
+  set ldNames [lmap item $choices {decode $item}]
+  .body.w2 configure -values $ldNames -state [expr {[llength $ldNames]?"readonly":"disabled"}]
+  .body.ldStatus configure -text [decode $status] -foreground [expr {[llength $ldNames]?$::accent:"#ae2721"}]
+  matchLD
 }
 proc markRequired {i label args} {
   global value ink
@@ -263,7 +290,18 @@ proc render {title tip next extra back error rows removeBase} {
     } else {
       ttk::label .body.l$i -text $label -foreground $ink
       grid .body.l$i -row $r -column 0 -sticky w -padx {0 14}
-      if {$kind==3 || $kind==8} {
+      if {$kind==16} {
+        set ::ldNames [lmap item $options {decode $item}]
+        set state [expr {[llength $::ldNames]?"readonly":"disabled"}]
+        ttk::combobox $w -state $state -font MainFont -width 12 -textvariable value($i) -values $::ldNames
+        set status [expr {[llength $::ldNames]?"Found [join $::ldNames {, }]":"No *_IDs.txt files found"}]
+        if {[string length $status]>48} {set status "Found [llength $::ldNames] LD populations"}
+        set color [expr {[llength $::ldNames]?$accent:"#ae2721"}]
+        ttk::label .body.ldStatus -text $status -foreground $color -wraplength 340
+        grid .body.ldStatus -row $r -column 1 -columnspan 2 -sticky w -padx {170 0}
+        trace add variable value(0) write matchLD
+        trace add variable value(1) write requestLD
+      } elseif {$kind==3 || $kind==8} {
         set choices {}
         foreach item $options {lappend choices [decode $item]}
         ttk::combobox $w -state readonly -font MainFont -textvariable value($i) -values $choices
@@ -276,7 +314,10 @@ proc render {title tip next extra back error rows removeBase} {
       grid $w -row $r -column 1 -sticky ew -pady 1
       attachTip $w $tooltip
       attachTip .body.l$i $tooltip
-      if {$label eq "LD label (if different)"} {trace add variable value(0) write [list syncLabel $i]}
+      if {$kind==16} {
+        markRequired $i .body.l$i
+        trace add variable value($i) write [list markRequired $i .body.l$i]
+      }
       if {$kind==11} {
         markRequired $i .body.l$i
         trace add variable value($i) write [list markRequired $i .body.l$i]
@@ -290,7 +331,7 @@ proc render {title tip next extra back error rows removeBase} {
         }
         ttk::button .body.b$i -text Browse... -command [list browse $i $kind $label]
         grid .body.b$i -row $r -column 2 -sticky ew -padx {8 0}
-      } else {grid configure $w -columnspan 2}
+      } elseif {$kind==16} {grid configure $w -sticky w} else {grid configure $w -columnspan 2}
     }
     incr i
   }
@@ -427,6 +468,14 @@ struct Window {
         require(receive(true)=="shown","Could not display the Tk page.");
         std::cerr<<"Window open. Waiting for selection in "<<p.title<<"."<<std::endl;
         auto line=receive();
+        while(line=="ldquery" && p.fields.size()>2 && p.fields[2].kind==LDChoice) {
+            auto folder=unhex(receive());
+            auto options=ld_panel::discover(clean(folder));
+            string reply="showLD "+hex(folder)+" "+hex(ld_panel::summary(options))+" {";
+            for(auto& label:options)reply+=hex(label)+" ";
+            send(reply+"}\n");
+            line=receive();
+        }
         while(line=="preview"&&p.commandPreview) {
             Strings paths;
             for(auto& f:p.fields)if(f.kind==ConfigPath)paths.push_back(unhex(receive()));

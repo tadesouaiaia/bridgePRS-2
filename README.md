@@ -27,9 +27,12 @@ Start the GUI from a desktop terminal. On Linux and macOS the GUI uses Tk (`wish
 
 1. Choose a workflow and a run folder. For a full analysis, enter the target
    first, then add one to three bases for the same trait.
-2. Select the LD reference and GWAS summary statistics for each study.
-   For chromosome files, select one numbered file. The GUI finds the rest.
-3. Check the column names, effect allele and discovery sample size.
+2. Choose the **LD reference folder**, then select **LD population** from
+   the ID lists found there. The demo folder `data/1000G_sample/` offers
+   **AFR**, **EAS** and **EUR**. Use **AFR** for the target and **EUR** for the base.
+3. Select the GWAS summary statistics. For chromosome files, select one
+   numbered file. The GUI finds the rest. Check the column names, effect allele
+   and discovery sample size.
    Choose **Next** to check the files, headers and LD reference IDs.
 4. Choose **Review Settings and Run** to see the command and edit the config paths.
    Select **Save Config Files Exit** to save the command for later or

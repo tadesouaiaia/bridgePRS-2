@@ -9,7 +9,7 @@ namespace gui {
 // The executable stays a console program. Only the optional setup window
 // needs COM and the Windows common file/folder dialogs.
 struct Window {
-    HWND root=nullptr,tipWindow=nullptr;
+    HWND root=nullptr,tipWindow=nullptr,ldStatus=nullptr;
     HMODULE commonControls=nullptr;
     Page* page=nullptr;
     std::vector<HWND> controls;
@@ -42,10 +42,9 @@ struct Window {
                     auto text=previewText(self->page->commandPreview(paths));
                     SetWindowTextA(self->controls.back(),text.c_str());
                 }
-                if(HIWORD(wp)==EN_CHANGE && HWND(lp)==self->controls.front() &&
-                   self->page->fields.front().name=="Name") {
-                    for(size_t i=0;i<self->controls.size();i++)if(self->page->fields[i].name=="LD label (if different)")
-                        SetWindowTextA(self->controls[i],textOf(self->controls.front()).c_str());
+                if(HIWORD(wp)==EN_CHANGE && self->ldStatus &&
+                   (HWND(lp)==self->controls[0] || HWND(lp)==self->controls[1])) {
+                    self->updateLD(HWND(lp)==self->controls[1]);
                 }
                 if(HIWORD(wp)==CBN_SELCHANGE && LOWORD(wp)==13)self->result=Refresh;
                 if(HIWORD(wp)==CBN_SELCHANGE||HIWORD(wp)==EN_CHANGE)
@@ -110,6 +109,21 @@ struct Window {
         s.resize(GetWindowTextA(c,s.data(),int(s.size())));
         return s;
     }
+    void updateLD(bool folderChanged) {
+        auto& options=page->fields[2].options;
+        auto box=controls[2];
+        if(folderChanged) {
+            try { options=ld_panel::discover(clean(textOf(controls[1]))); }
+            catch(const std::exception&) { options.clear(); }
+            SendMessageA(box,CB_RESETCONTENT,0,0);
+            for(auto& name:options)SendMessageA(box,CB_ADDSTRING,0,LPARAM(name.c_str()));
+            EnableWindow(box,!options.empty());
+            SetWindowTextA(ldStatus,ld_panel::summary(options).c_str());
+        }
+        auto name=ld_panel::match(options,textOf(controls[0]));
+        auto choice=std::find(options.begin(),options.end(),name);
+        SendMessageA(box,CB_SETCURSEL,choice==options.end()?-1:choice-options.begin(),0);
+    }
     void suggestOutput() {
         if(!page || page->fields.front().kind!=Workflows || controls.size()!=3 ||
            textOf(controls[2])!=suggested)return;
@@ -173,6 +187,7 @@ struct Window {
     }
     Action show(Page& p) {
         SendMessageA(root,WM_SETREDRAW,FALSE,0);
+        page=nullptr;ldStatus=nullptr;
         while(auto child=GetWindow(root,GW_CHILD))DestroyWindow(child);
         controls.clear();requiredLabels.clear();result=-1;
         page=&p;
@@ -226,9 +241,14 @@ struct Window {
                 int x=box?22+index*(666/boxes):200;
                 int w=box?666/boxes-6:488;
                 auto lab=add("STATIC",f.name,SS_NOPREFIX|WS_GROUP,box?x:22,box?y:y+4,box?w:174,22);
-                if(box||f.kind==SampleSize)requiredLabels[lab]=controls.size();
-                if(f.kind==Choice || f.kind==Layout || box) {
+                if(box||f.kind==SampleSize||f.kind==LDChoice)requiredLabels[lab]=controls.size();
+                if(f.kind==Choice || f.kind==Layout || box || f.kind==LDChoice) {
+                    if(f.kind==LDChoice) {
+                        w=146;
+                        ldStatus=add("STATIC",ld_panel::summary(f.options),SS_NOPREFIX|SS_ENDELLIPSIS,358,y+4,330,22);
+                    }
                     c=add("COMBOBOX","",WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL,x,box?y+21:y,w,185,f.kind==Layout?13:0);
+                    if(f.kind==LDChoice && f.options.empty())EnableWindow(c,FALSE);
                     SendMessageA(c,CB_SETDROPPEDWIDTH,px(230),0);
                     for(auto& val:f.options)SendMessageA(c,CB_ADDSTRING,0,LPARAM(val.c_str()));
                     auto item=std::find(f.options.begin(),f.options.end(),f.value);
@@ -284,9 +304,9 @@ struct Window {
                     if(IsDlgButtonChecked(root,workflowId+int(j))==BST_CHECKED)f.value=f.options[j];
                 continue;
             }
-            if(f.kind==Choice || f.kind==Layout || f.kind==Column) {
+            if(f.kind==Choice || f.kind==Layout || f.kind==Column || f.kind==LDChoice) {
                 auto k=SendMessageA(c,CB_GETCURSEL,0,0);
-                if(k<0 && f.kind==Column){f.value.clear();continue;}
+                if(k<0 && (f.kind==Column || f.kind==LDChoice)){f.value.clear();continue;}
                 require(k>=0 && size_t(k)<f.options.size(),"Choose a value in the list.");
                 f.value=f.options[size_t(k)];
                 continue;

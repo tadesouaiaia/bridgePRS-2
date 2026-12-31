@@ -173,8 +173,11 @@ inline void checkData(Study& s) {
             require(used.insert(val).second,"Column used twice: "+val);
         }
         number(s.n,"GWAS sample size");
-        require(label(s.ldpop),"Enter the LD population label.");
         auto dir=fs::path(path("the LD reference folder",s.ld,true));
+        const auto labels=ld_panel::discover(dir);
+        require(!labels.empty(),"Choose an LD reference folder containing nonempty population ID files such as AFR_IDs.txt.");
+        require(std::find(labels.begin(),labels.end(),s.ldpop)!=labels.end(),
+                "Choose an LD population from the selected folder. "+ld_panel::summary(labels)+".");
         auto ids=dir/(s.ldpop+"_IDs.txt");
         nonempty(ids);if(!s.snps.empty())nonempty(path("the SNP list",s.snps));
         plinkSet((dir/"chr").string());

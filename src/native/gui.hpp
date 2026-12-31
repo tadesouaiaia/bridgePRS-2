@@ -16,13 +16,14 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "ld_labels.hpp"
 
 namespace gui {
 namespace fs=std::filesystem;
 using std::string;
 using Strings=std::vector<string>;
 enum Action { Cancel, Next, Back, Extra, Refresh, RemoveBase };
-enum Kind { Edit, File, Folder, Choice, Preview, Workflows, Locked, GwasFile, Layout, Column, FileStatus, SampleSize, BedFile, Check, DisabledCheck, ConfigPath };
+enum Kind { Edit, File, Folder, Choice, Preview, Workflows, Locked, GwasFile, Layout, Column, FileStatus, SampleSize, BedFile, Check, DisabledCheck, ConfigPath, LDChoice };
 struct Field {
     string name;
     string& value;

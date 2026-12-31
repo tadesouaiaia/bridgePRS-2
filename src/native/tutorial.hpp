@@ -1,5 +1,6 @@
 #pragma once
 #include "cli_help.hpp"
+#include "ld_labels.hpp"
 #include <filesystem>
 #include <fstream>
 #include <cctype>
@@ -241,15 +242,18 @@ inline void explain(const string& path, bool target, const string& preview="") {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty() || line.front()=='#') continue;
         const auto key = line.substr(0, line.find('='));
-        const char* note = "Additional configuration setting";
+        string note = "Additional configuration setting";
         if (key == "POP") note = target ? "Target population" : "Base population";
-        else if (key == "LDPOP") note = "Population in the LD panel";
+        else if (key == "LDPOP") note = "Selects "+line.substr(key.size()+1)+"_IDs.txt in the LD folder";
         else if (key == "SSF-P") note = "GWAS p-value column";
         else if (key == "SSF-SNPID") note = "GWAS variant ID column";
         else if (key == "SSF-BETA") note = "GWAS effect size column";
         else if (key == "SSF-REF") note = "GWAS reference allele column";
         else if (key == "SSF-ALT") note = "GWAS effect allele column";
-        else if (key == "LD_PATH") note = "Genotypes for estimating LD";
+        else if (key == "LD_PATH") {
+            auto folder=fs::path(path).parent_path()/line.substr(key.size()+1);
+            note = "LD reference folder. "+ld_panel::summary(ld_panel::discover(folder.lexically_normal()));
+        }
         else if (key == "SNP_FILE") note = "Variants to keep";
         else if (key == "SUMSTATS_PREFIX") note = "GWAS prefix before chromosome number";
         else if (key == "SUMSTATS_SUFFIX") note = "GWAS filename ending";

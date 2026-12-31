@@ -29,8 +29,11 @@ static Page population(Setup& run,int i) {
         {{"Name",s.pop}}};
     auto& f=p.fields;
     if(!skip) {
-        f.push_back({"LD reference path",s.ld,Folder});
-        f.push_back({"LD label (if different)",s.ldpop});
+        const auto labels=ld_panel::discover(s.ld);
+        if(std::find(labels.begin(),labels.end(),s.ldpop)==labels.end())
+            s.ldpop=ld_panel::match(labels,s.pop);
+        f.push_back({"LD reference folder",s.ld,Folder,{},"Choose the folder containing the PLINK files and population ID lists."});
+        f.push_back({"LD population",s.ldpop,LDChoice,labels,"Select the reference sample for this study. AFR selects AFR_IDs.txt."});
     }
     f.push_back({"Outcome",run.outcome,locked?Locked:Layout,{"Quantitative","Binary (0/1)"}});
     if(!skip)f.push_back({"Sample size",s.n,SampleSize});
