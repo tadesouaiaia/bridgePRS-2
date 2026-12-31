@@ -55,10 +55,9 @@ and choose a new or empty output directory with `-o`.
 
 ```sh
 ./bridgePRS-2 pipeline go --config_files data/afr.config data/eur.config -o tests/fit
-./bridgePRS-2 tools plot tests/fit
 ```
 
-This runs the default tutorial analysis and creates `tests/fit/plots/BridgePRS_plots.pdf`.
+The default demo saves its report automatically in `tests/fit/plots/BridgePRS_plots.pdf`.
 In `tests/fit/prs-combined_AFR-EUR/`, read the `Weighted` column in
 `AFR_weighted_combined_preds.dat` for individual scores and the `effect` column
 in `AFR_weighted_combined_snp_weights.dat` for SNP weights.

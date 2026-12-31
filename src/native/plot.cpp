@@ -339,9 +339,9 @@ bool tutorialDir(const fs::path& run){
         (fs::is_regular_file(run.parent_path()/"base/base-model.config")||fs::is_regular_file(run.parent_path()/".tutorial"));
 }
 } // namespace
-fs::path write(const fs::path& run,const fs::path& output,bool comparisonOnly,std::size_t tutorialScores,bool liveGUI){
+fs::path write(const fs::path& run,const fs::path& output,bool comparisonOnly,std::size_t tutorialScores,bool finishingRun){
     auto root=fs::canonical(run);
-    auto report=load(root,comparisonOnly,liveGUI||tutorialScores!=0);
+    auto report=load(root,comparisonOnly,finishingRun);
     if(tutorialScores){
         check(report.scores.size()==tutorialScores,"Missing tutorial validation scores");
         for(const auto& score:report.scores)

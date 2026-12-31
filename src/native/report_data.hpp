@@ -320,7 +320,7 @@ inline Report load(const fs::path& root,bool comparisonOnly,bool finishingRun){
     Effects weights,ref;
     auto comp=root/"comparison.tsv";
     fs::path log=root/"logs/run.log";
-    // The GUI and tutorial render before the pipeline commits its final status.
+    // Automatic reports run before the pipeline records its final status.
     if(!finishingRun&&fs::is_regular_file(log)){
         auto list=bridge::lines(log.string());
         // Older releases wrote the final timestamp after the status.

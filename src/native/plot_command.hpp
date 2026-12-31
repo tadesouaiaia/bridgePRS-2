@@ -46,6 +46,6 @@ inline std::string command(const std::string& out){
 #endif
  return bin+" tools plot "+quote(target);
 }
-fs::path write(const fs::path& run, const fs::path& output={}, bool comparisonOnly=false, std::size_t tutorialScores=0, bool liveGUI=false);
+fs::path write(const fs::path& run, const fs::path& output={}, bool comparisonOnly=false, std::size_t tutorialScores=0, bool finishingRun=false);
 int cli(int argc,char** argv);
 }

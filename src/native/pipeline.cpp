@@ -594,34 +594,37 @@ void standardTarget(const vector<Pop>&ps,const SS&models){
 #include "joint_inputs.hpp"
 #include "procedure_log.hpp"
 
-void finishAnalysis(const string& repeat, gui::Result* desktop, const string& scores, size_t scoreCount=1, bool partial=false){
- if(!partial&&!desktop)ui.field("Make plots",plotting::command(root));
+void finishAnalysis(const string& repeat, gui::Result* desktop, const string& scores, size_t scoreCount=1, bool makeReport=true){
  string after;
- if(desktop&&!partial){
-  desktop->folder=fs::absolute(root).string();
+ if(makeReport){
+  const bool tutorial=!repeat.empty();
+  if(tutorial)check(fs::is_regular_file(scores),"Missing validation scores in "+root);
+  if(desktop)desktop->folder=fs::absolute(root).string();
   report.flush();
   ui.startLine(ui.label("Report")+"Making the one-page summary");
   try {
-   desktop->pdf=plotting::write(root,{},false,0,true).string();
+   const auto pdf=plotting::write(root,{},false,tutorial?scoreCount:0,true).string();
    ui.complete();
-   after="Results folder: "+desktop->folder+"\n  Summary plot: "+desktop->pdf;
+   if(desktop){
+    desktop->pdf=pdf;
+    after="Results folder: "+desktop->folder+"\n  Summary plot: "+pdf;
+   }else if(tutorial){
+    after="Validation scores: "+ui.path(scores)+"\n"
+          "     Summary plot: "+ui.path(pdf)+"\n\n"
+          "You can run the same analysis with a single command:\n"+repeat;
+   }else ui.field("Summary plot",ui.path(pdf));
   } catch(const exception& e) {
-   // A plotting error must leave a completed analysis available to tools plot.
+   if(tutorial)throw;
+   // Keep the completed fit available for a report retry.
    ui.finish(false);
-   desktop->warning=string("Could not create the PDF. ")+e.what();
-   ui.field("Warning",desktop->warning);
+   const string warning=string("Could not create the PDF. ")+e.what();
+   if(desktop){
+    desktop->warning=warning;
+    after="Results folder: "+desktop->folder;
+   }
+   ui.field("Warning",warning);
    ui.field("Retry report",plotting::command(root));
-   after="Results folder: "+desktop->folder;
   }
- }else if(!repeat.empty()){
-  check(fs::is_regular_file(scores),"Missing validation scores in "+root);
-  report.flush();
-  ui.startLine(ui.label("Report")+"Making the one-page summary");
-  const auto pdf=plotting::write(root,{},false,scoreCount);
-  ui.complete();
-  after="Validation scores: "+ui.path(scores)+"\n"
-        "     Summary plot: "+ui.path(pdf.string())+"\n\n"
-        "You can run the same analysis with a single command:\n"+repeat;
  }
  report<<"END_UNIX="<<time(nullptr)<<"\nSTATUS=SUCCESS"<<endl;
  ui.done(after);
@@ -1018,7 +1021,7 @@ static int pipeline(int n,char**v,const string& repeat,gui::Result* desktop=null
  if(choices.size()>1){
   check(!partial,"Use one method per partial step");
   comparison(op,choices,n,v,files,saved);
-  finishAnalysis(repeat,desktop,root+"/paired_scores.tsv",choices.size());
+  finishAnalysis(repeat,desktop,root+"/paired_scores.tsv",choices.size(),!base||desktop);
   return 0;
  }
  auto choice=choices.at(0);models=choice.models;
@@ -1192,7 +1195,8 @@ static int pipeline(int n,char**v,const string& repeat,gui::Result* desktop=null
   else ui.field("Results folder",root);
  }
  if(step=="clump")ofstream(root+"/logs/stage")<<op<<" "<<files[0]<<" "<<targetConfig<<" "<<pheno<<" "<<binary<<" "<<bs[0]<<" "<<ts[0]<<"\n";
- finishAnalysis(repeat,desktop,scores,1,partial);
+ // A CLI base build only prepares inputs, including the tutorial's first stage.
+ finishAnalysis(repeat,desktop,scores,1,!partial&&(!base||desktop));
  return 0;
 }catch(exception&e){
  if(report.is_open())report<<"STATUS=FAILED\nERROR="<<e.what()<<endl;

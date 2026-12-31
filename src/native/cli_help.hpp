@@ -157,10 +157,10 @@ constexpr Command tools[] = {
      "For optional evaluation add --validation-phenotypes."},
     {"setup", "Check inputs and save the command for a run.",
      setup_example, setup_details},
-    {"plot", "Make a one-page PDF from a completed run.",
+    {"plot", "Regenerate the PDF for a completed run.",
      "tests/demo/target", "Usage: tools plot RUN [--out DIR] [--comparison-only]\n"
      "Reads the fitted model and scores from the run directory.\n"
-     "Regular runs save RUN/plots/BridgePRS_plots.pdf.\n"
+     "The pipeline saves RUN/plots/BridgePRS_plots.pdf automatically.\n"
      "The tutorial saves BridgePRS-2_run.pdf beside the base and target folders.\n"
      "Repeating the command saves a numbered copy."},
     {"check-requirements", "Check the runtime and available resources.",
@@ -399,6 +399,8 @@ inline void stageGuide(const Command& e, string_view stage, bool extended) {
          << stageUsage(stage) << "\n"
          << "  -o DIR            New or empty output directory\n";
     cout << "  --tuneData        auto (default), indiv or sumstats\n";
+    if(stage!="base"&&stage!="build-model")
+        cout << "  PDF report        DIR/plots/BridgePRS_plots.pdf (automatic)\n";
     if(stage=="go"||stage=="full")
         cout << "  --baseTuneData    Override --tuneData for all raw bases\n"
              << "  --targetTuneData  Override --tuneData for the target\n";
