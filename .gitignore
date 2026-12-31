@@ -1,0 +1,16 @@
+# Tutorial, GUI and input checks
+/tests/
+/output-*/
+/bridgePRS-check-*/
+
+# Local build products
+/src/build/
+*.o
+*.d
+
+# Editor and desktop files
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

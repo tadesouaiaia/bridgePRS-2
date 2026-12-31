@@ -1,0 +1,5 @@
+* text=auto eol=lf
+/bridgePRS-2 binary
+*.exe binary
+*.bed binary
+*.gz binary
