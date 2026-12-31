@@ -49,7 +49,7 @@ struct Form {
         }
         if(i==1 && f.front().kind==Workflows && values[2]==suggested) {
             std::error_code ec;
-            if(fs::is_directory(values[1],ec)) {
+            if(fs::is_directory(values[1],ec)||values[1]==fs::absolute(run_folder::parent()).string()) {
                 values[2]=suggested=nextOutput(values[1]);
                 return 2;
             }

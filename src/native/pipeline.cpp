@@ -11,6 +11,7 @@
 #include "platform.hpp"
 #include "plot_command.hpp"
 #include "gui_result.hpp"
+#include "run_folder.hpp"
 #include <chrono>
 #include <ctime>
 #include <memory>
@@ -599,7 +600,7 @@ void finishAnalysis(const string& repeat, gui::Result* desktop, const string& sc
  if(makeReport){
   const bool tutorial=!repeat.empty();
   if(tutorial)check(fs::is_regular_file(scores),"Missing validation scores in "+root);
-  if(desktop)desktop->folder=fs::absolute(root).string();
+  if(desktop)desktop->folder=run_folder::reportDirectory(fs::absolute(root)).string();
   report.flush();
   ui.startLine(ui.label("Report")+"Making the one-page summary");
   try {
@@ -785,8 +786,17 @@ static int pipeline(int n,char**v,const string& repeat,gui::Result* desktop=null
      "--base-ld requires a matching saved population: "+name);
  if((op=="target"||op=="go")&&files.size()==1&&models.empty())op="single";
  bool partial=step!="all";check(!partial||files.size()==1,"Use one population for partial steps");check(!partial||((op=="base"||op=="single")&&set<string>{"clump","beta","predict","quantify","prior"}.count(step)),"Unsupported --step");
- if(!root.empty())root=fs::path(root).lexically_normal().string();
+ if(!root.empty()){
+  auto path=fs::path(root).lexically_normal();
+  root=(path.has_filename()?path:path.parent_path()).string();
+ }
  if(root.empty()&&checking&&!reform)root=fs::absolute("bridgePRS-check-"+to_string(time(nullptr))+"-"+to_string(host::id())).string();
+ if(!checking&&!partial&&op!="base"&&!files.empty()&&
+    (root.empty()||fs::path(root)==fs::absolute(run_folder::parent()/"out"))){
+  const auto folder=run_folder::allocate();
+  root=fs::absolute(folder/"results").string();
+  cout<<"Run folder: "<<folder.generic_string()<<endl;
+ }
  check(!root.empty(),"Supply a new or empty output directory with -o DIR.");
  bool continuing=partial&&step!="clump";
  string marker;

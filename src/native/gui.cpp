@@ -321,7 +321,7 @@ Strings wizard(const string& exe,Dialog show) {
 int gui_main(int argc,char** argv) {
     if(argc>2) {
         std::cout<<"Usage: "<<argv[0]<<" gui\n"
-                 <<"Choose study files and preview the population configs and pipeline command.\n"
+                 <<"Set up and run an analysis, or save config files for later.\n"
                  <<"Enter the target first for a full run. Choose tuning data separately for each stage.\n"
                  <<"Choose RR or CS when fitting the target.\n"
                  <<"CS uses summary statistics. Cross-population correlations require a base GWAS.\n"

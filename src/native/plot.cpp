@@ -3,6 +3,7 @@
 #include "report_data.hpp"
 #include "report_pdf.hpp"
 #include "plot_command.hpp"
+#include "run_folder.hpp"
 #include <array>
 #include <random>
 #include <cstring>
@@ -340,7 +341,9 @@ bool tutorialDir(const fs::path& run){
 }
 } // namespace
 fs::path write(const fs::path& run,const fs::path& output,bool comparisonOnly,std::size_t tutorialScores,bool finishingRun){
-    auto root=fs::canonical(run);
+    // Keep the path displayed by the pipeline even when tests/ is a symlink.
+    auto root=finishingRun?fs::absolute(run):fs::canonical(run);
+    if(run_folder::container(root))root/="results";
     auto report=load(root,comparisonOnly,finishingRun);
     if(tutorialScores){
         check(report.scores.size()==tutorialScores,"Missing tutorial validation scores");
@@ -350,9 +353,8 @@ fs::path write(const fs::path& run,const fs::path& output,bool comparisonOnly,st
     Page page;
     draw(page,report);
     auto bytes=page.pdf();
-    const bool demo=tutorialDir(root);
-    const auto dir=output.empty()?(demo?root.parent_path():root/"plots"):output;
-    const string stem=demo?"BridgePRS-2_run":"BridgePRS_plots";
+    const auto dir=output.empty()?(tutorialDir(root)?root.parent_path():run_folder::reportDirectory(root)):output;
+    const string stem="BridgePRS-2_run";
     fs::create_directories(dir);
     for(size_t i=0;;++i){
         auto file=dir/(stem+(i?"_"+std::to_string(i):string())+".pdf");

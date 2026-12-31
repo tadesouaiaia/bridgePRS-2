@@ -20,6 +20,7 @@
 #include "gui_run.hpp"
 #include "gui_result.hpp"
 #include "gui_banner.hpp"
+#include "run_folder.hpp"
 
 namespace gui {
 namespace fs=std::filesystem;
@@ -184,6 +185,8 @@ struct Plan {
             require(destinations.insert(file).second,"Choose a distinct config path for each study. Duplicate path: "+file.string());
         };
         reserve(folder/"command.txt");
+        reserve(folder/".bridgeprs-run");
+        reserve(folder/"BridgePRS-2_run.pdf");
         for(auto& item:generate)reserve(item.second);
         for(const auto& item:configs) {
             const auto& file=item.first;
@@ -201,7 +204,7 @@ struct Plan {
                 parent=parent.parent_path();
             }
         }
-        require(fs::create_directory(folder),"Run folder already exists. Choose a new name.");
+        require(run_folder::reserve(folder),"Run folder already exists. Choose a new name.");
         if(!generate.empty())fs::create_directory(folder/"configs");
         auto write=[](const fs::path& file,const string& contents) {
             fs::create_directories(file.parent_path());
@@ -238,11 +241,7 @@ struct ModelInfo {
     bool rrIndiv=true,rrSummary=true,cs=true,port=true;
 };
 inline string nextOutput(const fs::path& parent) {
-    for(size_t i=1;;++i) {
-        auto name="output-"+std::to_string(i);
-        std::error_code error;
-        if(!fs::exists(fs::symlink_status(parent/name,error)))return name;
-    }
+    return run_folder::nextName(parent);
 }
 struct Setup {
     string workflow=full,baseMethod=automatic,targetMethod=automatic,model,portable="No";
@@ -250,7 +249,7 @@ struct Setup {
     ModelInfo saved;
     int count=1; // Required first base plus accepted additions. Drafts are excluded.
     bool savedOutcome=false;
-    string parent=fs::current_path().string(),name=nextOutput(parent),cores="2",trait="y",outcome="Quantitative";
+    string parent=fs::absolute(run_folder::parent()).string(),name=nextOutput(parent),cores="2",trait="y",outcome="Quantitative";
     std::array<Study,4> study; // target first, then up to three bases
     bool hasBase()const{return workflow==full||workflow==base;}
     int first()const{return workflow==base?1:0;}
@@ -277,7 +276,9 @@ struct Setup {
         require(!name.empty() && name!="." && name!=".." &&
                 name.find_first_of("/\\:*?\"<>|")==string::npos && name.back()!='.',
                 "Enter a new folder name without path separators.");
-        auto dest=fs::path(path("the output parent folder",parent,true))/name;
+        auto dir=fs::absolute(parent).lexically_normal();
+        if(dir!=fs::absolute(run_folder::parent())||fs::exists(dir))path("the output parent folder",parent,true);
+        auto dest=dir/name;
         require(!fs::exists(fs::symlink_status(dest)),"Choose a new run name. "+dest.string()+" already exists.");
         return dest;
     }

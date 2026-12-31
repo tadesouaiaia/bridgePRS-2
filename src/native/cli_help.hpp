@@ -125,7 +125,7 @@ constexpr char check_details[] =
     "for base configs alone. Review the output logs for missing files and allele checks.";
 constexpr Command pipelines[] = {
     {"go", "Fit a target alone or with up to three bases (alias full).",
-     "--config_files data/afr.config data/eur.config --seed 610041 -o fit",
+     "--config_files data/afr.config data/eur.config",
      "List the target config first, then up to three base configs.\n"
      "The demo uses a EUR base to predict scores in the AFR target."},
     {"base", "Save one to three bases in one model file.",
@@ -143,8 +143,8 @@ constexpr char saved_example[] =
 inline string stageUsage(string_view stage) {
     const string cmd = string(prefix) + "pipeline " + string(stage) + " --config_files ";
     if (stage == "base") return cmd + "BASE [BASE ...] -o DIR";
-    if (stage == "target") return cmd + "TARGET [--model FILE] -o DIR";
-    if (stage == "go" || stage == "full") return cmd + "TARGET [BASE ...] -o DIR";
+    if (stage == "target") return cmd + "TARGET [--model FILE] [-o DIR]";
+    if (stage == "go" || stage == "full") return cmd + "TARGET [BASE ...] [-o DIR]";
     return {};
 }
 
@@ -158,10 +158,9 @@ constexpr Command tools[] = {
     {"setup", "Check inputs and save the command for a run.",
      setup_example, setup_details},
     {"plot", "Regenerate the PDF for a completed run.",
-     "tests/demo/target", "Usage: tools plot RUN [--out DIR] [--comparison-only]\n"
+     "tests/out", "Usage: tools plot RUN [--out DIR] [--comparison-only]\n"
      "Reads the fitted model and scores from the run directory.\n"
-     "The pipeline saves RUN/plots/BridgePRS_plots.pdf automatically.\n"
-     "The tutorial saves BridgePRS-2_run.pdf beside the base and target folders.\n"
+     "The pipeline saves BridgePRS-2_run.pdf in the run folder automatically.\n"
      "Repeating the command saves a numbered copy."},
     {"check-requirements", "Check the runtime and available resources.",
      "", "Prints system information to the terminal.\n"
@@ -331,15 +330,15 @@ inline void tutorial(bool help) {
              << "Effect correlations require a base. CS always uses GWAS summaries and LD.\n"
              << "Press Enter to run each command or q to quit. Existing runs are kept.\n\n"
              << "Fit the base, then choose one of the following target commands.\n"
-             << prefix << "pipeline base data/eur.config --tuneData indiv --out tests/demo/base\n"
-             << prefix << "pipeline target data/afr.config --model tests/demo/base/base-model.config"
-             << " --tuneData sumstats --estimator rr --out tests/demo/target\n\n"
+             << prefix << "pipeline base data/eur.config --tuneData indiv --out tests/out/base\n"
+             << prefix << "pipeline target data/afr.config --model tests/out/base/base-model.config"
+             << " --tuneData sumstats --estimator rr --out tests/out/results\n\n"
              << "Joint estimation uses the saved European GWAS and the African GWAS.\n"
-             << prefix << "pipeline target data/afr.config --model tests/demo/base/base-model.config"
-             << " --estimator cs --crossCorrs --out tests/demo/target\n\n"
+             << prefix << "pipeline target data/afr.config --model tests/out/base/base-model.config"
+             << " --estimator cs --crossCorrs --out tests/out/results\n\n"
              << "Direct port applies the saved weights for each base separately.\n"
-             << prefix << "pipeline target data/afr.config --model tests/demo/base/base-model.config"
-             << " --port --out tests/demo/target\n\n"
+             << prefix << "pipeline target data/afr.config --model tests/out/base/base-model.config"
+             << " --port --out tests/out/results\n\n"
              << website << '\n';
         return;
     }
@@ -351,9 +350,9 @@ inline void home(bool extended) {
          << "For more information, see our website at www.bridgePRS.net or type\n"
          << prefix << "tutorial, otherwise please run one of the following commands:\n\n"
          << "  1. " << prefix << "pipeline   (Choose and run a full pipeline)\n"
-         << "  2. " << prefix << "tools      (Create configs, check inputs, make a report)\n"
-         << "  3. " << prefix << "call       (Run one internal program step)\n"
-         << "  4. " << prefix << "gui        (Choose study files and run in this terminal)\n";
+         << "  2. " << prefix << "gui        (Set up and run an analysis or save configs)\n"
+         << "  3. " << prefix << "tools      (Create configs, check inputs, regenerate a report)\n"
+         << "  4. " << prefix << "call       (Run subroutines for debugging and testing)\n";
     if (extended)
         cout << "Use " << prefix << "--version to print the software version.\n";
 }
@@ -400,7 +399,8 @@ inline void stageGuide(const Command& e, string_view stage, bool extended) {
          << "  -o DIR            New or empty output directory\n";
     cout << "  --tuneData        auto (default), indiv or sumstats\n";
     if(stage!="base"&&stage!="build-model")
-        cout << "  PDF report        DIR/plots/BridgePRS_plots.pdf (automatic)\n";
+        cout << "  Default folder    tests/out, then tests/out-1, tests/out-2, ...\n"
+             << "  PDF report        BridgePRS-2_run.pdf in the run folder\n";
     if(stage=="go"||stage=="full")
         cout << "  --baseTuneData    Override --tuneData for all raw bases\n"
              << "  --targetTuneData  Override --tuneData for the target\n";
@@ -454,6 +454,7 @@ inline bool module(string_view group, const char* scene, const Command (&entries
                    int argc, char** argv) {
     if (argc == 2 || requested(argv[2])) {
         cout << scene << '\n' << "  " << prefix << group << " COMMAND [options]\n\n";
+        if(group=="call")cout<<"Run individual subroutines for debugging and testing.\n\n";
         size_t width = 0;
         for (auto& e : entries) width = std::max(width, std::strlen(e.name));
         for (const auto& e : entries) {

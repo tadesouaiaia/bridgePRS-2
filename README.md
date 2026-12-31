@@ -18,8 +18,9 @@ Press Enter at each prompt to run the example with an African (AFR) target
 and a European (EUR) base. The example uses simulated phenotypes and a small
 1000 Genomes reference panel.
 
-Open `tests/demo/BridgePRS-2_run.pdf` to see the results. Each new tutorial
-gets its own folder, starting with `tests/demo-1/` for the second run.
+The tutorial, GUI and command-line demo all save the report as
+`tests/out/BridgePRS-2_run.pdf`. If `tests/out/` exists, the next run
+uses `tests/out-1/`, then `tests/out-2/`, and so on.
 
 ## Your own data
 
@@ -42,23 +43,21 @@ Linux, AppKit on macOS and Win32 on Windows. Linux loads the GTK 3 runtime
    **Run** to follow the analysis in the window and the terminal.
 
 When the analysis finishes, the **Completed** window shows the results folder
-and the PDF report. The first run saves the report in
-`output-1/results/plots/BridgePRS_plots.pdf` and the configs and `command.txt`
-in `output-1/`. On Windows and on Linux desktops without an embedded PDF
+and the PDF report. The GUI saves the config files and `command.txt`
+beside the report. On Windows and on Linux desktops without an embedded PDF
 viewer, the report opens in the default PDF application.
 
 ## Command line
 
 Use one config file per study. The **target** is the population you want to
 predict. Each **base** contributes an additional GWAS. List the target first
-and choose a new or empty output directory with `-o`.
+and use `-o DIR` if you want to choose a different output directory.
 
 ```sh
-./bridgePRS-2 pipeline go --config_files data/afr.config data/eur.config -o tests/fit
+./bridgePRS-2 pipeline go --config_files data/afr.config data/eur.config
 ```
 
-The default demo saves its report automatically in `tests/fit/plots/BridgePRS_plots.pdf`.
-In `tests/fit/prs-combined_AFR-EUR/`, read the `Weighted` column in
+In the run folder, open `results/prs-combined_AFR-EUR/`. Read the `Weighted` column in
 `AFR_weighted_combined_preds.dat` for individual scores and the `effect` column
 in `AFR_weighted_combined_snp_weights.dat` for SNP weights.
 

@@ -1,6 +1,7 @@
 #pragma once
 #include "cli_help.hpp"
 #include "ld_labels.hpp"
+#include "run_folder.hpp"
 #include <filesystem>
 #include <fstream>
 #include <cctype>
@@ -265,14 +266,6 @@ inline void explain(const string& path, bool target, const string& preview="") {
     }
 }
 
-inline bool unused(const string& path) {
-    std::error_code ec;
-    auto status=fs::symlink_status(path,ec);
-    if (status.type()==fs::file_type::not_found) return true;
-    if (ec) throw fs::filesystem_error("Cannot check tutorial output",path,ec);
-    return false;
-}
-
 inline int run() try {
     // A launcher may point to the executable from outside its installation.
     auto home = plotting::folder();
@@ -283,9 +276,9 @@ inline int run() try {
         cout << "Tutorial folder: " << home.string() << '\n';
     }
     cli_help::tutorial(false);
-    string demo="tests/demo";
-    for (int i=1; !unused(demo); ++i) demo="tests/demo-"+std::to_string(i);
-    const string base=demo+"/base",out=demo+"/target";
+    const auto parent=run_folder::parent();
+    const string demo=(parent/run_folder::nextName(parent)).generic_string();
+    const string base=demo+"/base",out=demo+"/results";
     cout << "This tutorial relies on simulated data found in the local \"data/\" directory.\n"
          << "All outputs created here can be found in the local \"" << demo << "\" directory.\n\n";
     string pop;
@@ -322,15 +315,8 @@ inline int run() try {
     }
     auto reserve=[&]() {
         // Reserve a fresh run only after the first command is confirmed.
-        if (!fs::create_directories(demo))
+        if (!run_folder::reserve(demo))
             throw std::runtime_error(demo+" is already in use. Restart the tutorial to choose a new folder.");
-        if (single) {
-            // A single-population tutorial has no base index for tools plot to recognize.
-            std::ofstream marker(demo+"/.tutorial");
-            marker << "BridgePRS-2 tutorial\n";
-            marker.close();
-            if(!marker)throw std::runtime_error("Cannot mark tutorial folder "+demo);
-        }
         if (split) eur.save();
     };
     Args target{"pipeline","target",targetFile};
@@ -362,9 +348,6 @@ inline int run() try {
     if (!confirm(target)) return 0;
     if (single)reserve();
     options.append(go,!single);
-    string rerun="tests/go";
-    for (int i=1; !unused(rerun); ++i) rerun="tests/go-"+std::to_string(i);
-    go.insert(go.end(),{"--out",rerun});
     return tutorialTarget(target,string(cli_help::prefix)+joinNames(go," "));
 } catch (const std::exception& e) {
     std::cerr << "Tutorial: " << e.what() << '\n';
