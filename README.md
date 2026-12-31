@@ -38,8 +38,8 @@ Linux, AppKit on macOS and Win32 on Windows. Linux loads the GTK 3 runtime
    and discovery sample size.
    Choose **Next** to check the files, headers and LD reference IDs.
 4. Choose **Review Settings and Run** to see the command and edit the config paths.
-   Select **Save Config Files Exit** to save the command for later or
-   **Run in Terminal** to start the analysis.
+   Select **Save Config Files and Exit** to save the command for later or
+   **Run** to follow the analysis in the window and the terminal.
 
 The first run defaults to `output-1/`. It contains the study configs and
 `command.txt`. The analysis writes its results to `output-1/results/`.

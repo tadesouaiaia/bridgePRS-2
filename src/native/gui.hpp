@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 #include "ld_labels.hpp"
+#include "gui_run.hpp"
+#include "gui_banner.hpp"
 
 namespace gui {
 namespace fs=std::filesystem;
@@ -38,6 +40,7 @@ struct Page {
     bool back=true;
     std::function<string(const Strings&)> commandPreview;
     string removeBase;
+    RunOutput* progress=nullptr;
 };
 using Dialog=std::function<Action(Page&)>;
 inline void require(bool ok,const string& msg) {

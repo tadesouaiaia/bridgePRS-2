@@ -25,7 +25,7 @@ struct Form {
         const Field& f=page.fields.at(i);
         if(f.name=="Name")return "Population";
         if(f.name=="Outcome")return "GWAS data";
-        if(f.kind==Preview)return "Command";
+        if(f.kind==Preview)return page.progress?"":"Command";
         if(f.kind==Column && (!i||page.fields[i-1].kind!=Column))return "Column names";
         if(f.name=="Common SNP list")return "Optional inputs";
         if(f.name=="Genotype layout"&&i==3)return "Target scoring";

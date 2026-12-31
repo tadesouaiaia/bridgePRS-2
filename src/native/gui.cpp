@@ -284,7 +284,7 @@ Strings wizard(const string& exe,Dialog show) {
                 } else step=Settings;
             } else {
                 auto plan=s.build(exe);
-                Page review{"Review Settings","",{},"Run in Terminal","Save Config Files Exit"};
+                Page review{"Review Settings","",{},"Run","Save Config Files and Exit"};
                 Strings names;
                 for(int j=s.first();j<=s.last();++j) {
                     auto& study=s.study[j];
@@ -336,16 +336,20 @@ int gui_main(int argc,char** argv) {
         return argc==3 && (std::string(argv[2])=="--help"||std::string(argv[2])=="-h")?0:2;
     }
     try {
-        gui::Strings args;
-        {
-            gui::Window window;
-            args=gui::wizard(argv[0],[&](gui::Page& p){return window.show(p);});
-        }
+        gui::Window window;
+        auto args=gui::wizard(argv[0],[&](gui::Page& p){return window.show(p);});
         if(args.empty())return 0;
         std::vector<char*> cmd;
         for(size_t j=1;j<args.size();++j)cmd.push_back(args[j].data());
         cmd.push_back(nullptr);
-        return pipeline_main(int(cmd.size())-1,cmd.data());
+        gui::RunOutput output([&]{return pipeline_main(int(cmd.size())-1,cmd.data());});
+        std::string log;
+        gui::Page running{output.title(),"",{{"Output",log,gui::Preview}},"Hide"};
+        running.back=false;
+        running.progress=&output;
+        window.show(running);
+        // Closing the progress view leaves the terminal run in control.
+        return output.wait();
     } catch(const std::exception& e) {
         std::cerr<<"BridgePRS-2 GUI: "<<e.what()<<"\n";return 1;
     }

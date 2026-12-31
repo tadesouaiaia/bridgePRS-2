@@ -9,12 +9,30 @@ namespace gui {struct MacForm;}
 @implementation BridgeDocumentView
 - (BOOL)isFlipped { return YES; }
 @end
+@interface BridgeBannerView : BridgeDocumentView
+@end
+@implementation BridgeBannerView
+- (void)drawRect:(NSRect)rect {
+    [[NSColor colorWithSRGBRed:21/255. green:56/255. blue:73/255. alpha:1] setFill];
+    NSRectFill(self.bounds);
+    gui::drawBridge([](const gui::BridgePoint* p,int n,int width,bool water){
+        auto color=water?[NSColor colorWithSRGBRed:99/255. green:220/255. blue:202/255. alpha:1]:[NSColor whiteColor];
+        [color setStroke];
+        auto line=[NSBezierPath bezierPath];
+        line.lineWidth=width;
+        [line moveToPoint:NSMakePoint(18+p[0].x,5+p[0].y)];
+        for(int j=1;j<n;++j)[line lineToPoint:NSMakePoint(18+p[j].x,5+p[j].y)];
+        [line stroke];
+    });
+}
+@end
 @interface BridgeFormActions : NSObject <NSWindowDelegate,NSTextFieldDelegate> {
 @public gui::MacForm *form;
 }
 - (void)choose:(NSControl *)sender;
 - (void)browse:(NSButton *)sender;
 - (void)navigate:(NSButton *)sender;
+- (void)progress:(NSTimer *)timer;
 @end
 
 namespace gui {
@@ -30,6 +48,9 @@ struct MacForm: Form {
     NSMutableArray* labels=nil;
     NSTextField* ldStatus=nil;
     NSTextView* command=nil;
+    NSTextField* header=nil;
+    NSButton* nextButton=nil;
+    NSTimer* timer=nil;
     bool busy=true;
     string failed;
     CGFloat y=10;
@@ -44,6 +65,7 @@ struct MacForm: Form {
     }
     ~MacForm() {
         busy=true;
+        [timer invalidate];
         actions->form=nullptr;
         window.delegate=nil;
         [window orderOut:nil];
@@ -154,10 +176,11 @@ struct MacForm: Form {
         }
         if(f.kind==FileStatus){message(values[i]);return;}
         if(f.kind==Preview){
-            NSScrollView* scroller=[[NSScrollView alloc] initWithFrame:NSMakeRect(0,y,width,295)];
+            const CGFloat boxHeight=page.progress?std::min<CGFloat>(480,[NSScreen mainScreen].visibleFrame.size.height-300):295;
+            NSScrollView* scroller=[[NSScrollView alloc] initWithFrame:NSMakeRect(0,y,width,boxHeight)];
             scroller.hasVerticalScroller=YES;
             scroller.borderType=NSBezelBorder;
-            command=[[NSTextView alloc] initWithFrame:NSMakeRect(0,0,width-22,295)];
+            command=[[NSTextView alloc] initWithFrame:NSMakeRect(0,0,width-22,boxHeight)];
             command.editable=NO;command.selectable=YES;command.richText=NO;
             command.verticallyResizable=YES;command.horizontallyResizable=NO;
             command.autoresizingMask=NSViewWidthSizable;
@@ -165,7 +188,7 @@ struct MacForm: Form {
             command.font=[NSFont userFixedPitchFontOfSize:13];
             command.textContainerInset=NSMakeSize(8,8);
             scroller.documentView=command;
-            redraw(i);[content addSubview:scroller];y+=305;
+            redraw(i);[content addSubview:scroller];y+=boxHeight+10;
             return;
         }
         if(check(f.kind)){
@@ -204,6 +227,17 @@ struct MacForm: Form {
         }
         if(col<0)y+=32;
     }
+    void progress() {
+        auto& progress=*page.progress;
+        if(!progress.poll(values[0]))return;
+        redraw(0);
+        [command scrollRangeToVisible:NSMakeRange(command.string.length,0)];
+        if(progress.done) {
+            [timer invalidate];
+            header.stringValue=nsText(progress.title());
+            nextButton.title=@"Close";
+        }
+    }
     Action run() {
         content=[[BridgeDocumentView alloc] initWithFrame:NSMakeRect(0,0,width,1)];
         message(page.error,true);message(page.tip);
@@ -223,33 +257,43 @@ struct MacForm: Form {
                 --i;y+=53;
             }else row(i);
         }
-        const CGFloat height=std::min<CGFloat>([NSScreen mainScreen].visibleFrame.size.height-90,y+110);
+        const CGFloat height=std::min<CGFloat>([NSScreen mainScreen].visibleFrame.size.height-90,y+110+bannerHeight);
         [content setFrameSize:NSMakeSize(width,y+6)];
         window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,width+60,height)
             styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
         window.title=@"BridgePRS-2";window.releasedWhenClosed=NO;window.delegate=actions;
         NSView* root=window.contentView;
-        auto header=[NSTextField labelWithString:nsText(page.title)];
-        header.frame=NSMakeRect(22,height-40,width,29);header.font=[NSFont boldSystemFontOfSize:21];
+        auto banner=[[BridgeBannerView alloc] initWithFrame:NSMakeRect(0,height-bannerHeight,width+60,bannerHeight)];
+        auto name=[NSTextField labelWithString:@"BridgePRS-2"];
+        name.font=[NSFont boldSystemFontOfSize:22];name.textColor=[NSColor whiteColor];
+        name.frame=NSMakeRect(128,14,300,30);
+        [banner addSubview:name];[root addSubview:banner];
+        header=[NSTextField labelWithString:nsText(page.title)];
+        header.frame=NSMakeRect(22,height-bannerHeight-40,width,29);header.font=[NSFont boldSystemFontOfSize:21];
         [root addSubview:header];
-        NSScrollView* scroll=[[NSScrollView alloc] initWithFrame:NSMakeRect(22,56,width+20,height-100)];
+        NSScrollView* scroll=[[NSScrollView alloc] initWithFrame:NSMakeRect(22,56,width+20,height-100-bannerHeight)];
         scroll.hasVerticalScroller=YES;scroll.autohidesScrollers=YES;
         scroll.drawsBackground=NO;scroll.documentView=content;
         [root addSubview:scroll];
         [content scrollPoint:NSZeroPoint];
-        CGFloat edge=width+42;
+        CGFloat edge=width+42,left=18;
         auto add=[&](const string& title,Action a){
             if(title.empty())return;
             NSButton* b=button(root,title,@selector(navigate:),a+1);
-            edge-=b.frame.size.width;
-            [b setFrameOrigin:NSMakePoint(edge,10)];edge-=8;
-            if(a==Next)b.keyEquivalent=@"\r";
+            if(a==Back||a==RemoveBase) {
+                [b setFrameOrigin:NSMakePoint(left,10)];left+=b.frame.size.width+8;
+            }else {
+                edge-=b.frame.size.width;
+                [b setFrameOrigin:NSMakePoint(edge,10)];edge-=8;
+            }
+            if(a==Next){nextButton=b;if(!page.progress)b.keyEquivalent=@"\r";}
         };
         add(page.next,Next);add(page.extra,Extra);
         if(page.back)add("Back",Back);
-        if(!page.removeBase.empty()){
-            auto b=button(root,page.removeBase,@selector(navigate:),RemoveBase+1);
-            [b setFrameOrigin:NSMakePoint(18,10)];
+        add(page.removeBase,RemoveBase);
+        if(page.progress) {
+            timer=[NSTimer timerWithTimeInterval:0.1 target:actions selector:@selector(progress:) userInfo:nil repeats:YES];
+            [[NSRunLoop currentRunLoop] addTimer:timer forMode:NSModalPanelRunLoopMode];
         }
         [window center];[window makeKeyAndOrderFront:nil];
         busy=false;
@@ -281,6 +325,7 @@ struct Window {
 };
 }
 @implementation BridgeFormActions
+- (void)progress:(NSTimer *)timer {if(form)form->progress();}
 - (BOOL)windowShouldClose:(NSWindow *)sender {
     [NSApp stopModalWithCode:gui::Cancel+1];
     return NO;

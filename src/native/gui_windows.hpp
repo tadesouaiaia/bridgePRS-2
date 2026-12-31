@@ -9,7 +9,7 @@ namespace gui {
 // The executable stays a console program. Only the optional setup window
 // needs COM and the Windows common file/folder dialogs.
 struct Window {
-    HWND root=nullptr,tipWindow=nullptr,ldStatus=nullptr;
+    HWND root=nullptr,tipWindow=nullptr,ldStatus=nullptr,titleLabel=nullptr;
     HMODULE commonControls=nullptr;
     Page* page=nullptr;
     std::vector<HWND> controls;
@@ -23,9 +23,49 @@ struct Window {
         for(char ch:command){if(ch=='\n')text+='\r';text+=ch;}
         return text;
     }
+    void paintBanner(HDC dc) {
+        RECT rect{};GetClientRect(root,&rect);rect.bottom=px(bannerHeight);
+        auto bg=CreateSolidBrush(RGB(21,56,73));
+        FillRect(dc,&rect,bg);DeleteObject(bg);
+        drawBridge([&](const BridgePoint* p,int n,int width,bool water){
+            POINT pts[101];
+            for(int j=0;j<n;++j)pts[j]={LONG((18+p[j].x)*dpi/96+.5),LONG((5+p[j].y)*dpi/96+.5)};
+            auto pen=CreatePen(PS_SOLID,px(width),water?RGB(99,220,202):RGB(255,255,255));
+            auto old=SelectObject(dc,pen);
+            Polyline(dc,pts,n);SelectObject(dc,old);DeleteObject(pen);
+        });
+        SetTextColor(dc,RGB(255,255,255));SetBkMode(dc,TRANSPARENT);
+        auto old=SelectObject(dc,heading);
+        rect.left=px(128);
+        DrawTextA(dc,"BridgePRS-2",-1,&rect,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+        SelectObject(dc,old);
+    }
+    void updateProgress() {
+        auto& progress=*page->progress;
+        auto& output=page->fields[0].value;
+        if(!progress.poll(output))return;
+        auto box=controls[0];
+        SetWindowTextA(box,previewText(output).c_str());
+        SendMessageA(box,EM_SETSEL,WPARAM(-1),-1);
+        SendMessageA(box,WM_VSCROLL,SB_BOTTOM,0);
+        if(progress.done){
+            KillTimer(root,1);
+            SetWindowTextA(titleLabel,progress.title());
+            SetDlgItemTextA(root,IDOK,"Close");
+        }
+    }
     static LRESULT CALLBACK route(HWND h,UINT msg,WPARAM wp,LPARAM lp) {
         auto self=reinterpret_cast<Window*>(GetWindowLongPtrA(h,GWLP_USERDATA));
         if(self) {
+            if(msg==WM_PAINT){
+                PAINTSTRUCT paint{};
+                auto dc=BeginPaint(h,&paint);
+                self->paintBanner(dc);EndPaint(h,&paint);
+                return 0;
+            }
+            if(msg==WM_TIMER && wp==1 && self->page && self->page->progress) {
+                self->updateProgress();return 0;
+            }
             if(msg==WM_CTLCOLORSTATIC && self->page) {
                 auto it=self->requiredLabels.find(HWND(lp));
                 if(it!=self->requiredLabels.end() && it->second<self->controls.size() &&
@@ -80,7 +120,7 @@ struct Window {
         dpi=GetDeviceCaps(screen,LOGPIXELSY);ReleaseDC(nullptr,screen);
         RECT area{};
         SystemParametersInfoA(SPI_GETWORKAREA,0,&area,0);
-        int cap=(area.bottom-area.top-50)*96/730;
+        int cap=(area.bottom-area.top-50)*96/(730+bannerHeight);
         if(cap>0 && dpi>cap)dpi=cap;
         auto face=[&](int size,int weight){
             return CreateFontA(-px(size),0,0,0,weight,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,"Segoe UI");
@@ -88,7 +128,7 @@ struct Window {
         font=face(15,FW_NORMAL);heading=face(22,FW_SEMIBOLD);
         section=CreateFontA(-px(15),0,0,0,FW_SEMIBOLD,TRUE,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,"Segoe UI");
         DWORD style=WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;
-        RECT frame{0,0,px(710),px(650)};
+        RECT frame{0,0,px(710),px(650+bannerHeight)};
         AdjustWindowRect(&frame,style,FALSE);
         int w=frame.right-frame.left,h=frame.bottom-frame.top;
         root=CreateWindowExA(0,wc.lpszClassName,"BridgePRS-2",style,
@@ -192,16 +232,16 @@ struct Window {
         controls.clear();requiredLabels.clear();result=-1;
         page=&p;
         if(p.fields.front().kind==Workflows)suggested=nextOutput(p.fields[1].value);
-        add("STATIC",p.title,SS_NOPREFIX,22,14,660,33,0,true);
-        if(!p.tip.empty())add("STATIC",p.tip,SS_NOPREFIX,22,48,665,p.fields.front().name=="Name"?32:63);
+        titleLabel=add("STATIC",p.title,SS_NOPREFIX,22,bannerHeight+14,660,33,0,true);
+        if(!p.tip.empty())add("STATIC",p.tip,SS_NOPREFIX,22,bannerHeight+48,665,p.fields.front().name=="Name"?32:63);
         bool data=p.fields.front().name=="Name";
-        int y=p.tip.empty()?60:data?80:119;
+        int y=bannerHeight+(p.tip.empty()?60:data?80:119);
         int boxes=0,index=0;
         for(auto& f:p.fields)if(f.kind==Column)++boxes;
         for(auto& f:p.fields) {
             HWND c;
             string group=f.name=="Name"?"Population":f.name=="Outcome"?"GWAS Data":
-                f.kind==Preview?"Command":
+                f.kind==Preview&&!p.progress?"Command":
                 f.kind==Column && !index?"Column names":
                 f.name=="Common SNP list"?"Optional inputs":
                 f.name=="Genotype layout" && controls.size()==3?"Target scoring":"";
@@ -231,8 +271,9 @@ struct Window {
                 if(f.value=="Yes")SendMessageA(c,BM_SETCHECK,BST_CHECKED,0);
                 attachTip(c,f.tooltip);
             } else if(f.kind==Preview) {
-                c=add("EDIT",previewText(f.value),WS_TABSTOP|WS_BORDER|ES_MULTILINE|ES_READONLY|WS_VSCROLL,22,y,666,310);
-                controls.push_back(c);y+=314;continue;
+                int height=p.progress?525:310;
+                c=add("EDIT",previewText(f.value),WS_TABSTOP|WS_BORDER|ES_MULTILINE|ES_READONLY|WS_VSCROLL,22,y,666,height);
+                controls.push_back(c);y+=height+4;continue;
             } else if(f.kind==FileStatus) {
                 c=add("STATIC",f.value,SS_NOPREFIX,22,y,666,20);
                 controls.push_back(c);y+=21;continue;
@@ -269,7 +310,7 @@ struct Window {
             controls.push_back(c);y+=data?27:32;
         }
         // Make room for conditional binary-outcome fields without covering the footer.
-        int footer=std::max(602,y+10);
+        int footer=std::max(602+bannerHeight,y+10);
         RECT window{},client{};
         GetWindowRect(root,&window);
         GetClientRect(root,&client);
@@ -278,7 +319,7 @@ struct Window {
         if(p.back)add("BUTTON","Back",WS_TABSTOP,22,footer,94,32,10);
         if(!p.removeBase.empty())add("BUTTON",p.removeBase,WS_TABSTOP,125,footer,175,32,12);
         const int nextWidth=p.next.size()>18?220:163;
-        const int extraWidth=p.commandPreview?200:165;
+        const int extraWidth=p.commandPreview?234:165;
         if(!p.extra.empty())add("BUTTON",p.extra,WS_TABSTOP,688-nextWidth-9-extraWidth,footer,extraWidth,32,11);
         add("BUTTON",p.next,WS_TABSTOP|BS_DEFPUSHBUTTON,688-nextWidth,footer,nextWidth,32,IDOK);
         SendMessageA(root,WM_SETREDRAW,TRUE,0);
@@ -286,11 +327,14 @@ struct Window {
         RedrawWindow(root,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_ERASE|RDW_UPDATENOW);
         if(!p.error.empty())MessageBoxA(root,p.error.c_str(),"Check inputs",MB_ICONWARNING);
         SetFocus(controls.front());
+        if(p.progress)require(SetTimer(root,1,100,nullptr)!=0,"Cannot start the progress display.");
         MSG msg{};
         while(result==-1) {
             if(GetMessageA(&msg,nullptr,0,0)<=0)return Cancel;
             if(!IsDialogMessageA(root,&msg)){TranslateMessage(&msg);DispatchMessageA(&msg);}
         }
+        if(p.progress)KillTimer(root,1);
+        if(p.progress)ShowWindow(root,SW_HIDE);
         for(size_t i=0;i<controls.size();i++) {
             auto& f=p.fields[i];
             if(f.kind==Preview || f.kind==Locked || f.kind==FileStatus || f.kind==DisabledCheck)continue;
